@@ -1,4 +1,4 @@
-const CACHE = "report-v2";
+const CACHE = "report-v3";
 self.addEventListener("install", function(e){ self.skipWaiting(); });
 self.addEventListener("activate", function(e){
   e.waitUntil(caches.keys().then(function(keys){

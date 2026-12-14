@@ -43,6 +43,7 @@ label{display:block; font-size:13px; color:var(--sub); margin:12px 0 4px}
 .chips .none{font-size:12px; color:var(--sub)}
 textarea,input[type=text]{width:100%; font:inherit; font-size:16px; color:var(--ink); background:var(--field); border:1px solid var(--line); border-radius:4px; padding:10px}
 textarea{min-height:150px; resize:vertical; line-height:1.6}
+textarea.plan{min-height:90px}
 textarea:focus,input:focus,.chip:focus-visible,button:focus-visible{outline:2px solid var(--bar); outline-offset:1px}
 .acts{display:flex; gap:8px; margin-top:14px}
 .btn{flex:1; font:inherit; font-size:15px; padding:12px; border-radius:6px; cursor:pointer; border:1px solid var(--line); background:transparent; color:var(--ink)}
@@ -79,6 +80,8 @@ details summary{cursor:pointer; color:var(--sub); font-size:14px; padding:10px 0
     <div class="chips" id="team"></div>
     <label for="body">업무 내용 (한 줄에 하나씩, "- "는 자동으로 붙습니다)</label>
     <textarea id="body" placeholder="현장 버튼 → 업무 버튼 순서로 누르면 한 줄이 완성됩니다"></textarea>
+    <label for="plan">익일계획 (한 줄에 하나씩, 비워두면 보고에서 빠집니다)</label>
+    <textarea id="plan" class="plan" placeholder="현장·업무 버튼은 마지막으로 누른 칸에 입력됩니다"></textarea>
     <span class="qlabel">현장 (누르면 새 줄로 입력)</span>
     <div class="chips" id="sites"></div>
     <span class="qlabel">업무 문구</span>
@@ -161,13 +164,15 @@ var $ = function(id){ return document.getElementById(id); };
 function people(){ return [name].concat(withList.filter(function(x){ return x !== name; })).filter(Boolean).join("·"); }
 function header(d){ return "[업무보고]  " + dateLabel(d) + " " + people(); }
 
-function lines(){
-  return splitLines($("body").value).map(function(x){ return /^[-•·]/.test(x) ? "- " + x.replace(/^[-•·]\s*/, "") : "- " + x; });
+function lines(id){
+  return splitLines($(id || "body").value).map(function(x){ return /^[-•·]/.test(x) ? "- " + x.replace(/^[-•·]\s*/, "") : "- " + x; });
 }
 function fullText(){
   var out = header(parse(cur));
   var ls = lines();
   out += "\n\n" + (ls.length ? ls.join("\n") : "- ");
+  var pl = lines("plan");
+  if(pl.length) out += "\n\n[익일계획]\n" + pl.join("\n");
   var t = $("tail").value.trim();
   if(t) out += "\n\n" + t;
   return out;
@@ -181,8 +186,8 @@ function refreshHeader(){
 }
 
 function persist(){
-  var b = $("body").value, t = $("tail").value;
-  if(b.trim() || t.trim() || withList.length){ reports[cur] = { body:b, tail:t, with:withList.slice(), at:Date.now() }; }
+  var b = $("body").value, pl = $("plan").value, t = $("tail").value;
+  if(b.trim() || pl.trim() || t.trim() || withList.length){ reports[cur] = { body:b, plan:pl, tail:t, with:withList.slice(), at:Date.now() }; }
   else { delete reports[cur]; }
   var ok = store("rh_reports", reports);
   var n = new Date();
@@ -199,7 +204,7 @@ function learnedSites(){
   Object.keys(reports).forEach(function(k){
     if(k === cur) return;
     var r = reports[k];
-    splitLines((r.body || "") + "\n" + (r.tail || "")).forEach(function(l){
+    splitLines((r.body || "") + "\n" + (r.plan || "") + "\n" + (r.tail || "")).forEach(function(l){
       var w = l.replace(/^[-•·]\s*/, "").split(/\s+/)[0];
       if(!w || w.length < 2) return;
       if(phrases.indexOf(w) >= 0 || tails.indexOf(w) >= 0) return;
@@ -220,7 +225,7 @@ function siteList(){
 }
 
 function remember(el){ el._s = el.selectionStart; el._e = el.selectionEnd; }
-["body","tail"].forEach(function(id){
+["body","plan","tail"].forEach(function(id){
   var el = $(id);
   el.addEventListener("focus", function(){ lastField = id; });
   ["blur","keyup","click","input","select"].forEach(function(ev){ el.addEventListener(ev, function(){ remember(el); }); });
@@ -232,7 +237,7 @@ function insertInto(id, text, asLine){
   var e = (el._e == null) ? s : el._e;
   var before = v.slice(0, s), after = v.slice(e);
   var ins = text;
-  if(asLine && id === "body"){
+  if(asLine && (id === "body" || id === "plan")){
     var lineText = before.slice(before.lastIndexOf("\n") + 1);
     if(lineText.trim()) ins = "\n" + ins;
   } else if(before && !/\s$/.test(before)){
@@ -287,10 +292,11 @@ function renderChips(){
 
 function show(dateStr){
   cur = dateStr;
-  var r = reports[cur] || { body:"", tail:"", with:[] };
+  var r = reports[cur] || { body:"", plan:"", tail:"", with:[] };
   withList = (r.with || []).slice();
-  $("body").value = r.body || ""; $("tail").value = r.tail || "";
+  $("body").value = r.body || ""; $("plan").value = r.plan || ""; $("tail").value = r.tail || "";
   $("body")._s = $("body")._e = $("body").value.length;
+  $("plan")._s = $("plan")._e = $("plan").value.length;
   $("tail")._s = $("tail")._e = $("tail").value.length;
   $("pick").value = cur;
   $("cToday").setAttribute("aria-pressed", cur === ymd(today()));
@@ -328,6 +334,7 @@ function copy(s){
 }
 
 $("body").addEventListener("input", onEdit);
+$("plan").addEventListener("input", onEdit);
 $("tail").addEventListener("input", onEdit);
 $("cToday").onclick = function(){ persist(); show(ymd(today())); };
 $("cNext").onclick = function(){ persist(); show(ymd(nextWork())); };
